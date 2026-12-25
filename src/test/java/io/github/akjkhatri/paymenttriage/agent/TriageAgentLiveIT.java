@@ -30,4 +30,12 @@ class TriageAgentLiveIT {
         // Code 51. Without our explanation, qwen3:8b blamed the card details.
         assertThat(answer).containsIgnoringCase("funds");
     }
+
+    @Test
+    void findsAWiderProblem() {
+        String answer = agent.answer("Did other payments fail the same way as TX-1004? List their transaction IDs.");
+        System.out.println("Live answer:\n" + answer);
+
+        assertThat(answer).contains("TX-1005", "TX-1006");
+    }
 }

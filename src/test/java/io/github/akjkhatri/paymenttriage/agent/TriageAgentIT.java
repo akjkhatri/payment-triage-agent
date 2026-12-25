@@ -62,6 +62,18 @@ class TriageAgentIT {
     }
 
     @Test
+    void findsOtherPaymentsThatFailedTheSameWay() {
+        model.thenCalls("findSimilarFailures", "{\"transactionId\": \"TX-1004\"}")
+                .thenAnswers("Two more failed at Fabrikam Bank");
+
+        ask("Did other payments fail like TX-1004?").expectStatus().isOk();
+
+        assertThat(toolResult(model.prompts().getLast()))
+                .contains("\"total\":2", "\"sameIssuer\":2", "TX-1005", "TX-1006")
+                .doesNotContain("Third attempt"); // the merchant note of TX-1006
+    }
+
+    @Test
     void sendsTheSystemPromptAndOnlyTheReadOnlyTools() {
         model.thenAnswers("Which transaction?");
 
@@ -72,7 +84,7 @@ class TriageAgentIT {
         assertThat(prompt.getInstructions().getFirst().getText()).isNotBlank();
         assertThat(((ToolCallingChatOptions) prompt.getOptions()).getToolCallbacks())
                 .extracting(tool -> tool.getToolDefinition().name())
-                .containsExactlyInAnyOrder("getTransaction", "explainResponseCode");
+                .containsExactlyInAnyOrder("getTransaction", "findSimilarFailures", "explainResponseCode");
     }
 
     @Test

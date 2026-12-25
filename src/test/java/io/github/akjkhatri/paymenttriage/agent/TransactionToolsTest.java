@@ -2,10 +2,12 @@ package io.github.akjkhatri.paymenttriage.agent;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import io.github.akjkhatri.paymenttriage.payment.PaymentTransaction;
 import io.github.akjkhatri.paymenttriage.payment.ResponseCodes;
+import io.github.akjkhatri.paymenttriage.payment.SimilarFailures;
 import io.github.akjkhatri.paymenttriage.payment.TransactionRepository;
 import io.github.akjkhatri.paymenttriage.payment.TransactionStatus;
 import org.junit.jupiter.api.Test;
@@ -15,7 +17,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TransactionToolsTest {
@@ -53,6 +58,40 @@ class TransactionToolsTest {
         when(repository.findById(anyString())).thenReturn(Optional.empty());
 
         assertThat(tools.getTransaction(id).found()).isFalse();
+    }
+
+    @Test
+    void findsSimilarFailures() {
+        SimilarFailures similar = new SimilarFailures(0, 0, List.of());
+        when(repository.findById("TX-1")).thenReturn(Optional.of(DECLINED));
+        when(repository.findSimilarFailures(DECLINED, TransactionTools.SIMILAR_WINDOW)).thenReturn(similar);
+
+        TransactionTools.SimilarResult result = tools.findSimilarFailures("tx-1");
+
+        assertThat(result.found()).isTrue();
+        assertThat(result.responseCodeExplanation().meaning()).isEqualTo("Insufficient funds");
+        assertThat(result.similarFailures()).isEqualTo(similar);
+    }
+
+    @Test
+    void doesNotCompareAnApprovedPaymentWithFailures() {
+        PaymentTransaction approved = new PaymentTransaction("TX-2", new BigDecimal("10.00"), "GBP",
+                TransactionStatus.APPROVED, "00", "411111******1111", "Test Bank", "Test Shop", null,
+                Instant.parse("2026-12-01T09:00:00Z"));
+        when(repository.findById("TX-2")).thenReturn(Optional.of(approved));
+
+        TransactionTools.SimilarResult result = tools.findSimilarFailures("TX-2");
+
+        assertThat(result.status()).isEqualTo(TransactionStatus.APPROVED);
+        assertThat(result.similarFailures()).isNull();
+        verify(repository, never()).findSimilarFailures(any(), any());
+    }
+
+    @Test
+    void saysSoWhenThereIsNoTransactionToCompare() {
+        when(repository.findById("TX-9")).thenReturn(Optional.empty());
+
+        assertThat(tools.findSimilarFailures("TX-9").found()).isFalse();
     }
 
     @Test

@@ -26,11 +26,14 @@ class ScriptedChatModel implements ChatModel {
     }
 
     ScriptedChatModel thenCallsGetTransaction(String transactionId) {
-        String arguments = "{\"transactionId\": \"" + transactionId + "\"}";
+        return thenCalls("getTransaction", "{\"transactionId\": \"" + transactionId + "\"}");
+    }
+
+    ScriptedChatModel thenCalls(String tool, String arguments) {
         replies.add(AssistantMessage.builder()
                 .content("")
                 .toolCalls(List.of(new AssistantMessage.ToolCall(
-                        "call-" + replies.size(), "function", "getTransaction", arguments)))
+                        "call-" + replies.size(), "function", tool, arguments)))
                 .build());
         return this;
     }
