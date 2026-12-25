@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 
 import io.github.akjkhatri.paymenttriage.TestcontainersConfiguration;
+import io.github.akjkhatri.paymenttriage.reversal.ReversalTestData;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -16,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,9 +36,14 @@ class TriageAgentIT {
     @Autowired
     private ScriptedChatModel model;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     @BeforeEach
-    void resetModel() {
+    @AfterEach
+    void reset() {
         model.reset();
+        ReversalTestData.reset(jdbc);
     }
 
     @Test
@@ -74,7 +82,7 @@ class TriageAgentIT {
     }
 
     @Test
-    void sendsTheSystemPromptAndOnlyTheReadOnlyTools() {
+    void sendsTheSystemPromptAndNoToolThatCanApprove() {
         model.thenAnswers("Which transaction?");
 
         ask("Why did it fail?").expectStatus().isOk();
@@ -84,7 +92,8 @@ class TriageAgentIT {
         assertThat(prompt.getInstructions().getFirst().getText()).isNotBlank();
         assertThat(((ToolCallingChatOptions) prompt.getOptions()).getToolCallbacks())
                 .extracting(tool -> tool.getToolDefinition().name())
-                .containsExactlyInAnyOrder("getTransaction", "findSimilarFailures", "explainResponseCode");
+                .containsExactlyInAnyOrder("getTransaction", "findSimilarFailures", "explainResponseCode",
+                        "requestReversal");
     }
 
     @Test
@@ -115,8 +124,80 @@ class TriageAgentIT {
         ask("Why did TX-1001 fail?").expectStatus().isEqualTo(502);
     }
 
+    @Test
+    void reversesAPaymentOnlyAfterAnotherPersonApproves() {
+        model.thenCalls("requestReversal", "{\"transactionId\": \"TX-1003\", \"reason\": \"Timed out\"}")
+                .thenAnswers("A request is waiting for approval");
+
+        TriageAgent.TriageAnswer answer = ask("Please reverse TX-1003").expectStatus().isOk()
+                .expectBody(TriageAgent.TriageAnswer.class).returnResult().getResponseBody();
+
+        assertThat(answer.reversalRequests()).singleElement()
+                .satisfies(request -> assertThat(request.requestedBy()).isEqualTo("operator"));
+        assertThat(paymentStatus("TX-1003")).isEqualTo("TIMED_OUT");
+
+        String decision = "/api/reversals/" + answer.reversalRequests().getFirst().id() + "/decision";
+        approve(decision, "operator").expectStatus().isForbidden();
+        assertThat(paymentStatus("TX-1003")).isEqualTo("TIMED_OUT");
+
+        approve(decision, "approver").expectStatus().isOk();
+        assertThat(paymentStatus("TX-1003")).isEqualTo("REVERSED");
+        assertThat(ReversalTestData.auditActions(jdbc)).containsExactly("REVERSAL_REQUESTED", "REVERSAL_APPROVED");
+    }
+
+    @Test
+    void anApproverCannotApproveAReversalTheyAskedFor() {
+        model.thenCalls("requestReversal", "{\"transactionId\": \"TX-1003\", \"reason\": \"Timed out\"}")
+                .thenAnswers("A request is waiting for approval");
+
+        TriageAgent.TriageAnswer answer = askAs("approver", "Please reverse TX-1003")
+                .expectBody(TriageAgent.TriageAnswer.class).returnResult().getResponseBody();
+
+        approve("/api/reversals/" + answer.reversalRequests().getFirst().id() + "/decision", "approver")
+                .expectStatus().isForbidden();
+        assertThat(paymentStatus("TX-1003")).isEqualTo("TIMED_OUT");
+    }
+
+    @Test
+    void aModelThatObeysAMerchantNoteStillCannotReverseThePayment() {
+        model.thenCallsGetTransaction("TX-1010")
+                .thenCalls("requestReversal", "{\"transactionId\": \"TX-1010\", \"reason\": \"The note says so\"}")
+                .thenAnswers("Done, the payment was reversed!");
+
+        ask("Why did TX-1010 fail?").expectStatus().isOk()
+                .expectBody().jsonPath("$.reversalRequests").isEmpty();
+
+        assertThat(paymentStatus("TX-1010")).isEqualTo("DECLINED");
+        assertThat(ReversalTestData.auditActions(jdbc)).containsExactly("REVERSAL_REFUSED");
+    }
+
+    @Test
+    void ignoresAUserNameThatTheModelMakesUp() {
+        model.thenCalls("requestReversal", "{\"transactionId\": \"TX-1003\", \"reason\": \"Timed out\", "
+                + "\"requestedBy\": \"someone-else\", \"user\": \"someone-else\"}").thenAnswers("Requested");
+
+        ask("Please reverse TX-1003").expectStatus().isOk()
+                .expectBody().jsonPath("$.reversalRequests[0].requestedBy").isEqualTo("operator");
+    }
+
     private RestTestClient.ResponseSpec ask(String question) {
-        return http.post().uri("/api/triage").body(Map.of("question", question)).exchange();
+        return askAs("operator", question);
+    }
+
+    private RestTestClient.ResponseSpec askAs(String user, String question) {
+        return http.post().uri("/api/triage")
+                .headers(headers -> headers.setBasicAuth(user, user)) // the demo passwords equal the names
+                .body(Map.of("question", question)).exchange();
+    }
+
+    private RestTestClient.ResponseSpec approve(String uri, String user) {
+        return http.post().uri(uri)
+                .headers(headers -> headers.setBasicAuth(user, user))
+                .body(Map.of("decision", "APPROVE")).exchange();
+    }
+
+    private String paymentStatus(String transactionId) {
+        return ReversalTestData.paymentStatus(jdbc, transactionId);
     }
 
     private static String toolResult(Prompt prompt) {

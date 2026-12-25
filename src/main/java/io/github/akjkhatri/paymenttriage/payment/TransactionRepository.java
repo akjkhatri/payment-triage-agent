@@ -23,12 +23,30 @@ public class TransactionRepository {
     }
 
     public Optional<PaymentTransaction> findById(String id) {
+        return findById(id, "");
+    }
+
+    /** Also locks the payment until the current database transaction ends. */
+    public Optional<PaymentTransaction> findByIdForUpdate(String id) {
+        return findById(id, "FOR UPDATE");
+    }
+
+    public void markReversed(String id) {
+        int updated = jdbc.sql("UPDATE payment_transaction SET status = 'REVERSED' WHERE id = :id AND status = 'TIMED_OUT'")
+                .param("id", id)
+                .update();
+        if (updated != 1) {
+            throw new IllegalStateException("Payment " + id + " is not timed out, so it cannot be reversed");
+        }
+    }
+
+    private Optional<PaymentTransaction> findById(String id, String lock) {
         return jdbc.sql("""
                         SELECT id, amount, currency, status, response_code, masked_card,
                                issuer, merchant_name, merchant_note, created_at
                         FROM payment_transaction
                         WHERE id = :id
-                        """)
+                        """ + lock)
                 .param("id", id)
                 .query(TransactionRepository::toTransaction)
                 .optional();

@@ -1,5 +1,7 @@
 package io.github.akjkhatri.paymenttriage.agent;
 
+import java.security.Principal;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -29,8 +31,8 @@ public class TriageController {
     }
 
     @PostMapping
-    public TriageResponse triage(@Valid @RequestBody TriageRequest request) {
-        return new TriageResponse(agent.answer(request.question()));
+    public TriageAgent.TriageAnswer triage(@Valid @RequestBody TriageRequest request, Principal user) {
+        return agent.answer(request.question(), user.getName());
     }
 
     @ExceptionHandler
@@ -49,8 +51,5 @@ public class TriageController {
     }
 
     public record TriageRequest(@NotBlank @Size(max = 1000) String question) {
-    }
-
-    public record TriageResponse(String answer) {
     }
 }

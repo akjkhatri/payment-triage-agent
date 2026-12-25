@@ -1,5 +1,5 @@
 server:
-  # The API has no login yet, so accept requests from this computer only
+  # The demo logins below are public, so accept requests from this computer only
   address: 127.0.0.1
 
 spring:
@@ -35,3 +35,19 @@ spring:
       limits:
         max-calls-per-tool-default: 5
         max-total-tool-calls: 10
+
+triage:
+  reversal:
+    expires-after: 24h
+    # A currency that is not listed here cannot be reversed
+    max-amounts:
+      GBP: 1000
+      USD: 1000
+  # Demo logins only. Set your own passwords with the environment variables.
+  users:
+    - name: operator
+      password: ${OPERATOR_PASSWORD:operator}
+      role: OPERATOR
+    - name: approver
+      password: ${APPROVER_PASSWORD:approver}
+      role: APPROVER

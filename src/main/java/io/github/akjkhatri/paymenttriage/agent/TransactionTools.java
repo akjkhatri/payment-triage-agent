@@ -13,7 +13,7 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
-/** What the model may call. Every tool here is read-only. */
+/** Tools that look things up. Every tool here is read-only. */
 @Component
 public class TransactionTools {
 
