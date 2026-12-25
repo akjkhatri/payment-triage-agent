@@ -1,0 +1,12 @@
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Local settings and secrets
+.env
+*.local.yaml
+
+.DS_Store

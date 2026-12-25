@@ -1,0 +1,10 @@
+# Local development only. These credentials are not secrets.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: triage
+      POSTGRES_USER: triage
+      POSTGRES_PASSWORD: triage
+    ports:
+      - "5432" # random free host port; Spring Boot finds it by itself

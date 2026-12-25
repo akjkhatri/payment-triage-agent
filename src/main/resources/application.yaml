@@ -1,0 +1,37 @@
+server:
+  # The API has no login yet, so accept requests from this computer only
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: payment-triage-agent
+  flyway:
+    # demo-data holds made-up transactions. Remove it for any real use.
+    locations: classpath:db/migration,classpath:db/demo-data
+  mvc:
+    problemdetails:
+      enabled: true
+  http:
+    clients:
+      connect-timeout: 5s
+      # Limit for one model call. A question usually needs two.
+      read-timeout: ${OLLAMA_TIMEOUT:5m}
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${OLLAMA_MODEL:qwen3:8b}
+        temperature: 0.1
+        # Answers come back faster without the model's reasoning step
+        think: false
+    retry:
+      # This counts extra attempts after the first (default 10). Repeating a slow local
+      # model call only keeps the caller waiting longer.
+      max-attempts: 0
+    tools:
+      # By default a tool's exception message is sent to the model. Fail the request
+      # instead, so database details never reach it.
+      throw-exception-on-error: true
+      limits:
+        max-calls-per-tool-default: 5
+        max-total-tool-calls: 10
