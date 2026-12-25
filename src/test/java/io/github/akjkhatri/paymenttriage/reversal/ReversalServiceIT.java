@@ -153,6 +153,14 @@ class ReversalServiceIT {
     }
 
     @Test
+    void removesHiddenCharactersFromTheReason() {
+        // A line break, a zero byte and a character that reverses the text direction
+        ReversalRequest request = reversals.request("TX-1003", "Timed\nout\u0000 now\u202E!", "operator").request();
+
+        assertThat(request.reason()).isEqualTo("Timed out  now !");
+    }
+
+    @Test
     void twoApprovalsAtTheSameTimeReverseThePaymentOnce() throws Exception {
         UUID id = pendingRequest();
 

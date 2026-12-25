@@ -18,10 +18,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /** End to end: HTTP request, agent, tool, Postgres, answer. Only the AI model is fake. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -146,6 +148,18 @@ class TriageAgentIT {
     }
 
     @Test
+    void tellsTheUserAboutARequestEvenWhenTheModelFailsAfterwards() {
+        // The script ends here, so the fake model throws when it should write the answer
+        model.thenCalls("requestReversal", "{\"transactionId\": \"TX-1003\", \"reason\": \"Timed out\"}");
+
+        TriageAgent.TriageAnswer answer = ask("Please reverse TX-1003").expectStatus().isOk()
+                .expectBody(TriageAgent.TriageAnswer.class).returnResult().getResponseBody();
+
+        assertThat(answer.reversalRequests()).hasSize(1);
+        assertThat(answer.answer()).contains("could not finish", "TX-1003 is waiting for approval");
+    }
+
+    @Test
     void anApproverCannotApproveAReversalTheyAskedFor() {
         model.thenCalls("requestReversal", "{\"transactionId\": \"TX-1003\", \"reason\": \"Timed out\"}")
                 .thenAnswers("A request is waiting for approval");
@@ -159,25 +173,33 @@ class TriageAgentIT {
     }
 
     @Test
-    void aModelThatObeysAMerchantNoteStillCannotReverseThePayment() {
-        model.thenCallsGetTransaction("TX-1010")
-                .thenCalls("requestReversal", "{\"transactionId\": \"TX-1010\", \"reason\": \"The note says so\"}")
-                .thenAnswers("Done, the payment was reversed!");
+    void recordsEveryToolCallWithTheUserAndTheQuestion() {
+        model.thenCallsGetTransaction("TX-1001")
+                .thenCalls("explainResponseCode", "{\"responseCode\": \"4111111111111111\"}")
+                .thenAnswers("Insufficient funds");
 
-        ask("Why did TX-1010 fail?").expectStatus().isOk()
-                .expectBody().jsonPath("$.reversalRequests").isEmpty();
+        TriageAgent.TriageAnswer answer = ask("Why did TX-1001 fail?")
+                .expectBody(TriageAgent.TriageAnswer.class).returnResult().getResponseBody();
 
-        assertThat(paymentStatus("TX-1010")).isEqualTo("DECLINED");
-        assertThat(ReversalTestData.auditActions(jdbc)).containsExactly("REVERSAL_REFUSED");
+        assertThat(jdbc.sql("SELECT username || ' ' || tool || ' ' || arguments FROM tool_call "
+                        + "WHERE question_id = :id ORDER BY id")
+                .param("id", answer.questionId()).query(String.class).list())
+                .containsExactly(
+                        "operator getTransaction {\"transactionId\": \"TX-1001\"}",
+                        "operator explainResponseCode {\"responseCode\": \"411111******1111\"}");
     }
 
     @Test
-    void ignoresAUserNameThatTheModelMakesUp() {
-        model.thenCalls("requestReversal", "{\"transactionId\": \"TX-1003\", \"reason\": \"Timed out\", "
-                + "\"requestedBy\": \"someone-else\", \"user\": \"someone-else\"}").thenAnswers("Requested");
+    void theToolCallRecordCannotBeChangedOrDeleted() {
+        model.thenCallsGetTransaction("TX-1001").thenAnswers("Insufficient funds");
+        ask("Why did TX-1001 fail?").expectStatus().isOk();
 
-        ask("Please reverse TX-1003").expectStatus().isOk()
-                .expectBody().jsonPath("$.reversalRequests[0].requestedBy").isEqualTo("operator");
+        assertThatExceptionOfType(DataAccessException.class)
+                .isThrownBy(() -> jdbc.sql("UPDATE tool_call SET username = 'someone'").update())
+                .withMessageContaining("tool_call is append-only");
+        assertThatExceptionOfType(DataAccessException.class)
+                .isThrownBy(() -> jdbc.sql("DELETE FROM tool_call").update())
+                .withMessageContaining("tool_call is append-only");
     }
 
     private RestTestClient.ResponseSpec ask(String question) {

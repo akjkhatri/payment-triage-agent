@@ -11,7 +11,7 @@ public final class ReversalTestData {
     }
 
     public static void reset(JdbcClient jdbc) {
-        jdbc.sql("TRUNCATE reversal_request, audit_event").update();
+        jdbc.sql("TRUNCATE reversal_request, audit_event, tool_call").update();
         jdbc.sql("UPDATE payment_transaction SET status = 'TIMED_OUT' WHERE status = 'REVERSED'").update();
     }
 

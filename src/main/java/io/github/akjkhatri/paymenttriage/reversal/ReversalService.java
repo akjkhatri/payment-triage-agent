@@ -151,7 +151,8 @@ public class ReversalService {
     }
 
     private static String clean(String text, int maxLength) {
-        String masked = CardMasker.mask(text);
+        // One line of plain text: control characters could hide or fake what an approver reads
+        String masked = CardMasker.mask(text).replaceAll("\\p{C}+", " ");
         return masked.length() <= maxLength ? masked : masked.substring(0, maxLength);
     }
 

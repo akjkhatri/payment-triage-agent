@@ -1,12 +1,12 @@
 package io.github.akjkhatri.paymenttriage.agent;
 
 import java.time.Duration;
-import java.util.Locale;
 import java.util.Optional;
 
 import io.github.akjkhatri.paymenttriage.payment.PaymentTransaction;
 import io.github.akjkhatri.paymenttriage.payment.ResponseCodes;
 import io.github.akjkhatri.paymenttriage.payment.SimilarFailures;
+import io.github.akjkhatri.paymenttriage.payment.TransactionIds;
 import io.github.akjkhatri.paymenttriage.payment.TransactionRepository;
 import io.github.akjkhatri.paymenttriage.payment.TransactionStatus;
 import org.springframework.ai.tool.annotation.Tool;
@@ -58,9 +58,7 @@ public class TransactionTools {
     }
 
     private Optional<PaymentTransaction> find(String transactionId) {
-        // Models and people often change the case or add spaces
-        String id = transactionId == null ? "" : transactionId.strip().toUpperCase(Locale.ROOT);
-        return transactions.findById(id);
+        return TransactionIds.parse(transactionId).flatMap(transactions::findById);
     }
 
     private SimilarFailures failuresLike(PaymentTransaction transaction) {

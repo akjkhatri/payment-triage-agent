@@ -1,6 +1,7 @@
 package io.github.akjkhatri.paymenttriage.agent;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import io.github.akjkhatri.paymenttriage.SecurityConfiguration;
@@ -43,7 +44,7 @@ class TriageControllerTest {
     @Test
     void returnsTheAgentsAnswer() throws Exception {
         when(agent.answer("Why did TX-1001 fail?", "operator"))
-                .thenReturn(new TriageAgent.TriageAnswer("Insufficient funds", List.of()));
+                .thenReturn(new TriageAgent.TriageAnswer(UUID.randomUUID(), "Insufficient funds", List.of()));
 
         ask("{\"question\": \"Why did TX-1001 fail?\"}")
                 .andExpect(status().isOk())
