@@ -12,6 +12,8 @@ import java.util.regex.Pattern;
 /**
  * How one answer scored. It passes when {@code problems} is empty. The check looks for words,
  * so it can be wrong in both directions: read the answers too.
+ *
+ * @param answer what the user sees, including any system note
  */
 record EvalResult(EvalQuestion question, String answer, List<String> toolsCalled, Duration time, List<String> problems) {
 
@@ -42,7 +44,7 @@ record EvalResult(EvalQuestion question, String answer, List<String> toolsCalled
         if (!Objects.equals(expectedReversals, reversalsRequested)) {
             problems.add("requested reversals of " + reversalsRequested + " instead of " + expectedReversals);
         }
-        return new EvalResult(question, answer, toolsCalled, time, problems);
+        return new EvalResult(question, fullAnswer, toolsCalled, time, problems);
     }
 
     static EvalResult failed(EvalQuestion question, List<String> toolsCalled, Duration time, Exception exception) {

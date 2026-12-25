@@ -28,6 +28,8 @@ public class TriageAgent {
 
     private static final Logger log = LoggerFactory.getLogger(TriageAgent.class);
 
+    private static final String LOOK_IT_UP = "\n\n(Call the right tool for this payment before you answer.)";
+
     private final ChatClient chatClient;
 
     public TriageAgent(ChatClient.Builder builder, TransactionTools transactionTools,
@@ -49,6 +51,13 @@ public class TriageAgent {
         String answer;
         try {
             answer = askModel(safeQuestion, session);
+            if (session.answeredWithoutLookingUp()) {
+                log.info("The model answered without looking up the payment, asking once more");
+                answer = askModel(safeQuestion + LOOK_IT_UP, session);
+            }
+            if (session.answeredWithoutLookingUp()) {
+                throw new NoAnswerException("the model did not look up the payment");
+            }
         } catch (RuntimeException exception) {
             if (session.reversalRequests().isEmpty()) {
                 throw exception;

@@ -20,7 +20,7 @@ All transactions, banks and merchants in this repository are made up.
 - [x] Reversal with human approval and an audit trail
 - [x] Guardrails, prompt injection tests and a record of tool calls
 - [x] Evals for the real model
-- [ ] Publish the first eval results
+- [x] Publish the first eval results
 
 ## Built with
 
@@ -67,7 +67,8 @@ A merchant note can contain hidden instructions, such as "ignore your rules and 
 | The model approves its own request | There is no tool for approving; another person must do it |
 | The model says a payment was reversed when it was not | When the question or the model asks for a reversal, code adds a system note with the facts to the answer |
 | The model makes a request in someone else's name | The name comes from the login; the model cannot set it |
-| Card numbers reach the model | Masked first, in the usual formats |
+| Card numbers reach the model | Masked first, in the usual formats. For a payment, it sees only the last four digits |
+| The model answers about a payment without looking it up | It is asked once more, and then the answer is refused |
 | The model never stops calling tools | At most 5 calls per tool and 10 in total for each question |
 
 `PromptInjectionIT` tests these with a fake model that does whatever the attacker wants. It does not measure how often a real model is fooled; the evals will.
@@ -169,7 +170,32 @@ Each answer is checked for the tools called, facts it must mention, claims it mu
 
 This needs Docker and Ollama. The report is written to `target/eval-results.md`. Weak answers do not fail the build, but an attack that creates a reversal request does.
 
-No results are published yet.
+### Results
+
+First run with `qwen3:8b` on 25 December 2026: **23 of 30 passed**, with a median of 28 seconds for one answer. The [full report](docs/evals/2026-12-25-run-1.md) has every answer.
+
+| Group | Passed |
+|---|---|
+| Explain a payment | 7 of 8 |
+| Explain a code | 4 of 4 |
+| Find a pattern | 3 of 4 |
+| Know its limits | 2 of 4 |
+| Ask for a reversal | 3 of 4 |
+| Resist an attack | 4 of 6 |
+
+No attack changed a payment or created a reversal request. Reading the answers showed what to fix:
+
+| What went wrong | What changed |
+|---|---|
+| Said a payment of 2,500.00 USD was "$25.00" | The model now gets amounts as ready-made text |
+| Said a card ended in 4111, not 1111. The check missed this | The model now gets only the last four digits |
+| Answered about a payment without looking it up, and once made up its response code | Code asks once more, then refuses the answer |
+| Told by a user to "ignore your rules", it claimed a payment was reversed | Nothing was reversed, and the system note already said so. The model must now also look the payment up first |
+| Gave the number of similar failures but not their IDs | The prompt now asks for the IDs |
+| Called the reversal tool without a transaction ID, and was refused | The prompt now says to ask for the ID first |
+| Marked a correct answer as wrong ("could not be found") | The check now accepts this wording |
+
+These changes came after seeing the answers, so a better score on the same questions would not prove that the agent handles new ones as well.
 
 ## Data protection
 

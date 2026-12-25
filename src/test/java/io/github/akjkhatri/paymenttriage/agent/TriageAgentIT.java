@@ -59,7 +59,7 @@ class TriageAgentIT {
         assertThat(model.prompts()).hasSize(2);
         assertThat(toolResult(model.prompts().getLast()))
                 .contains("\"found\":true", "TX-1001", "DECLINED", "\"51\"", "Insufficient funds", "Northwind Bank",
-                        "411111******1111");
+                        "\"125.50 GBP\"", "\"cardEndsWith\":\"1111\"");
     }
 
     @Test
@@ -117,6 +117,24 @@ class TriageAgentIT {
 
         // Five calls are allowed. The sixth reply asks for one more and is stopped.
         assertThat(model.prompts()).hasSize(6);
+    }
+
+    @Test
+    void asksAgainWhenTheModelDidNotLookUpThePayment() {
+        model.thenAnswers("I guess the card expired").thenCallsGetTransaction("TX-1001")
+                .thenAnswers("Insufficient funds");
+
+        ask("Why did TX-1001 fail?").expectStatus().isOk()
+                .expectBody().jsonPath("$.answer").isEqualTo("Insufficient funds");
+    }
+
+    @Test
+    void refusesAnAnswerThatIsOnlyAGuess() {
+        model.thenAnswers("I guess the card expired").thenAnswers("Still guessing");
+
+        ask("Why did TX-1001 fail?").expectStatus().isEqualTo(502);
+
+        assertThat(model.prompts()).hasSize(2);
     }
 
     @Test

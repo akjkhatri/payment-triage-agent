@@ -41,8 +41,18 @@ class TransactionToolsTest {
         TransactionTools.LookupResult result = tools.getTransaction(id);
 
         assertThat(result.found()).isTrue();
-        assertThat(result.transaction()).isEqualTo(DECLINED);
+        assertThat(result.transaction()).isEqualTo(PaymentFacts.of(DECLINED));
         assertThat(result.responseCodeExplanation().meaning()).isEqualTo("Insufficient funds");
+    }
+
+    @Test
+    void givesTheModelAnAmountAndCardItCannotMisread() {
+        PaymentTransaction large = new PaymentTransaction("TX-1", new BigDecimal("2500.00"), "USD",
+                TransactionStatus.DECLINED, "61", "411111******1234", "Test Bank", "Test Shop", null,
+                Instant.parse("2026-12-01T09:00:00Z"));
+
+        assertThat(PaymentFacts.of(large).amount()).isEqualTo("2,500.00 USD");
+        assertThat(PaymentFacts.of(large).cardEndsWith()).isEqualTo("1234");
     }
 
     @Test

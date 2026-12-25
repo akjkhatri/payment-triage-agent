@@ -30,7 +30,7 @@ public class TransactionTools {
     public LookupResult getTransaction(
             @ToolParam(description = "Transaction ID, for example TX-1001") String transactionId) {
         return find(transactionId)
-                .map(transaction -> new LookupResult(true, transaction,
+                .map(transaction -> new LookupResult(true, PaymentFacts.of(transaction),
                         ResponseCodes.explain(transaction.responseCode()).orElse(null)))
                 .orElseGet(() -> new LookupResult(false, null, null));
     }
@@ -74,7 +74,7 @@ public class TransactionTools {
      * @param transaction             null when nothing was found
      * @param responseCodeExplanation null when nothing was found or the code is not in our list
      */
-    public record LookupResult(boolean found, PaymentTransaction transaction,
+    public record LookupResult(boolean found, PaymentFacts transaction,
             ResponseCodes.Explanation responseCodeExplanation) {
     }
 

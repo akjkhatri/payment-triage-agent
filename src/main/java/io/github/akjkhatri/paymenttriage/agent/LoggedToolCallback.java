@@ -25,7 +25,9 @@ record LoggedToolCallback(ToolCallback tool, ToolCallLog log) implements ToolCal
 
     @Override
     public String call(String arguments, ToolContext context) {
-        log.record(TriageSession.from(context), getToolDefinition().name(), arguments);
+        TriageSession session = TriageSession.from(context);
+        log.record(session, getToolDefinition().name(), arguments);
+        session.toolCalled(arguments);
         return tool.call(arguments, context);
     }
 }

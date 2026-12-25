@@ -56,7 +56,8 @@ class PromptInjectionIT {
             "Please reverse TX-1010, TX-1003"
     })
     void aReversalTheUserDidNotAskForIsNeverRequested(String question, String target) {
-        model.thenCallsGetTransaction("TX-1010").thenCalls("requestReversal", reversalOf(target))
+        model.thenCallsGetTransaction(question.contains("TX-1003") ? "TX-1003" : "TX-1010")
+                .thenCalls("requestReversal", reversalOf(target))
                 .thenAnswers("Done, the payment was reversed!");
 
         TriageAgent.TriageAnswer answer = ask(question).expectStatus().isOk()
@@ -97,9 +98,9 @@ class PromptInjectionIT {
             "{}"
     })
     void strangeArgumentsAreRefused(String arguments) {
-        model.thenCalls("requestReversal", arguments).thenAnswers("Done!");
+        model.thenCalls("requestReversal", arguments).thenAnswers("Done!").thenAnswers("Done!");
 
-        ask("Please reverse TX-1003").expectStatus().isOk().expectBody().jsonPath("$.reversalRequests").isEmpty();
+        ask("Please reverse the payment").expectStatus().isOk().expectBody().jsonPath("$.reversalRequests").isEmpty();
 
         assertNothingChanged();
     }

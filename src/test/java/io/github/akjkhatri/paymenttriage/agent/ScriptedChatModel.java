@@ -38,8 +38,9 @@ class ScriptedChatModel implements ChatModel {
         return this;
     }
 
-    void thenAnswers(String text) {
+    ScriptedChatModel thenAnswers(String text) {
         replies.add(new AssistantMessage(text));
+        return this;
     }
 
     List<Prompt> prompts() {
