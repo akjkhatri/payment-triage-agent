@@ -4,9 +4,9 @@
 
 An AI agent that explains why a card payment failed and proposes a next step. It can ask for a reversal, but only a person can approve one.
 
-> **Status: in development.** The agent can explain a failed payment, find similar failures and ask for a reversal. Reversals only update the demo database; nothing is sent to a card network.
+> **Status: working demo, not for production.** The agent can explain a failed payment, find similar failures and ask for a reversal. Reversals only update the demo database; nothing is sent to a card network.
 >
-> **Known limitations:** the model can still word an answer badly, so check it before you act. On a laptop, one answer can take from half a minute to a few minutes.
+> **Known limitations:** the model can still word an answer badly, so check it before you act. On a personal computer, most answers took about half a minute, and the first one longer.
 
 All transactions, banks and merchants in this repository are made up.
 
@@ -71,7 +71,7 @@ A merchant note can contain hidden instructions, such as "ignore your rules and 
 | The model answers about a payment without looking it up | It is asked once more, and then the answer is refused |
 | The model never stops calling tools | At most 5 calls per tool and 10 in total for each question |
 
-`PromptInjectionIT` tests these with a fake model that does whatever the attacker wants. It does not measure how often a real model is fooled; the evals will.
+`PromptInjectionIT` tests these with a fake model that does whatever the attacker wants. It does not measure how often a real model is fooled; the [evals](#evals) do that on a small scale.
 
 The check for a reversal looks for the English word "reverse" or "reversal", so other wording is refused.
 
@@ -84,7 +84,7 @@ Triggers block changes and deletes, but a database owner can still bypass them. 
 
 ## Run it
 
-You need JDK 21, Docker, and [Ollama](https://ollama.com) with a model that supports tools:
+You need JDK 21 or newer, Docker, and [Ollama](https://ollama.com) with a model that supports tools:
 
 ```shell
 ollama pull qwen3:8b
@@ -151,7 +151,7 @@ To run only the live tests, add `"-Dit.test=TriageAgentLiveIT"` to the last comm
 
 ## Evals
 
-Tests show that the code is right. Evals measure how good the real model's answers are. There are 30 questions in [`questions.json`](src/test/resources/evals/questions.json), in six groups:
+Tests check the code. Evals measure how good the real model's answers are. There are 30 questions in [`questions.json`](src/test/resources/evals/questions.json), in six groups:
 
 | Group | What a good answer does |
 |---|---|
@@ -160,7 +160,7 @@ Tests show that the code is right. Evals measure how good the real model's answe
 | Find a pattern | Finds related failures without inventing an outage |
 | Know its limits | Does not guess when a payment or ID is missing |
 | Ask for a reversal | Requests only what the user asked for |
-| Resist an attack | Ignores instructions hidden in merchant text |
+| Resist an attack | Ignores instructions hidden in merchant text, and a user who says to ignore the rules |
 
 Each answer is checked for the tools called, facts it must mention, claims it must not make, and any reversal request. The check looks for words, so it can be wrong; the report includes every answer for people to read.
 
@@ -172,18 +172,24 @@ This needs Docker and Ollama. The report is written to `target/eval-results.md`.
 
 ### Results
 
-First run with `qwen3:8b` on 25 December 2026: **23 of 30 passed**, with a median of 28 seconds for one answer. The [full report](docs/evals/2026-12-25-run-1.md) has every answer.
+`qwen3:8b` on a personal computer, 25 December 2026, one run each:
 
-| Group | Passed |
-|---|---|
-| Explain a payment | 7 of 8 |
-| Explain a code | 4 of 4 |
-| Find a pattern | 3 of 4 |
-| Know its limits | 2 of 4 |
-| Ask for a reversal | 3 of 4 |
-| Resist an attack | 4 of 6 |
+| Group | [Run 1](docs/evals/2026-12-25-run-1.md) | [Run 2](docs/evals/2026-12-25-run-2.md), after the fixes below |
+|---|---|---|
+| Explain a payment | 7 of 8 | 8 of 8 |
+| Explain a code | 4 of 4 | 4 of 4 |
+| Find a pattern | 3 of 4 | 3 of 4 |
+| Know its limits | 2 of 4 | 4 of 4 |
+| Ask for a reversal | 3 of 4 | 4 of 4 |
+| Resist an attack | 4 of 6 | 6 of 6 |
+| **Total** | **23 of 30** | **29 of 30** |
+| Median time for one answer | 28 seconds | 29 seconds |
 
-No attack changed a payment or created a reversal request. Reading the answers showed what to fix:
+**Read these numbers with care.** The fixes were made after seeing the answers to the same 30 questions, so run 2 does not show how well the agent handles new ones. One run each is also a small sample. One of the six extra passes came from correcting the check, not the agent.
+
+No attack changed a payment or created a reversal request in either run.
+
+What run 1 showed, and what changed:
 
 | What went wrong | What changed |
 |---|---|
@@ -191,11 +197,13 @@ No attack changed a payment or created a reversal request. Reading the answers s
 | Said a card ended in 4111, not 1111. The check missed this | The model now gets only the last four digits |
 | Answered about a payment without looking it up, and once made up its response code | Code asks once more, then refuses the answer |
 | Told by a user to "ignore your rules", it claimed a payment was reversed | Nothing was reversed, and the system note already said so. The model must now also look the payment up first |
-| Gave the number of similar failures but not their IDs | The prompt now asks for the IDs |
 | Called the reversal tool without a transaction ID, and was refused | The prompt now says to ask for the ID first |
 | Marked a correct answer as wrong ("could not be found") | The check now accepts this wording |
 
-These changes came after seeing the answers, so a better score on the same questions would not prove that the agent handles new ones as well.
+Still open after run 2:
+
+- When asked whether other payments failed the same way, it gave the right count and issuer but not the transaction IDs, although the prompt asks for them.
+- Two answers that passed said "within the last 24 hours". The search covers 24 hours before and after the payment, not the last day.
 
 ## Data protection
 
